@@ -18,11 +18,11 @@
           python312Packages.numpy
           python312Packages.scipy
           python312Packages.matplotlib
+          python312Packages.ipykernel
         ];
 
         shellHook = ''
           echo "FM Stereo Python environment ready!"
-          fish
         '';
       };
     };
