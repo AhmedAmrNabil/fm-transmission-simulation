@@ -21,6 +21,7 @@
           python312Packages.ipykernel
           python312Packages.jupyter
           python312Packages.notebook
+          python312Packages.librosa
         ];
 
         shellHook = ''
