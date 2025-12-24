@@ -19,6 +19,8 @@
           python312Packages.scipy
           python312Packages.matplotlib
           python312Packages.ipykernel
+          python312Packages.jupyter
+          python312Packages.notebook
         ];
 
         shellHook = ''
