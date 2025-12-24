@@ -22,9 +22,16 @@ def lowpass_filter(fs, data_signal, cutoff_hz, order=8):
     return signal.filtfilt(b, a, data_signal)
 
 
-def bandpass_filter(fs, data_signal, f_low, f_high, order=8):
-    b, a = signal.butter(order, [f_low, f_high], btype='band', fs=fs)
-    return signal.filtfilt(b, a, data_signal)
+def bandpass_filter(fs, x, f_low, f_high, order=8):
+    x = np.asarray(x)
+    if np.any(~np.isfinite(x)):
+        raise ValueError("Input contains NaN/Inf")
+    if not (0 < f_low < f_high < fs/2):
+        raise ValueError("Cutoffs must satisfy 0 < f_low < f_high < fs/2")
+
+    sos = signal.butter(order, [f_low, f_high],
+                        btype='bandpass', fs=fs, output='sos')
+    return signal.sosfiltfilt(sos, x)
 
 
 def dsb_sc_modulate(fs, data_signal, carrier_freq=38000):
@@ -45,15 +52,20 @@ def fm_modulate(fs, data_signal, freq_deviation):
     return fm_signal
 
 
-def fm_demodulate(fs, fm_signal):
-    # Step 1: Differentiator (approximate derivative)
-    diff_signal = np.diff(fm_signal, prepend=fm_signal[0]) * fs  # df/dt
+def fm_demodulate(fs, fm_signal, freq_deviation=None):
+    # Make analytic signal from real passband
+    z = signal.hilbert(fm_signal)                       # complex analytic
+    t = np.arange(len(fm_signal)) / fs
 
-    # Step 2: Envelope detection using Hilbert transform
-    analytic_signal = signal.hilbert(diff_signal)
-    envelope = np.abs(analytic_signal)
+    # Mix down to (near) baseband so carrier term doesn't dominate
+    z_bb = z * np.exp(-1j * 2*np.pi*CARRIER_FREQ * t)
 
-    # Step 3: Remove DC offset
-    demodulated_signal = envelope - np.mean(envelope)
+    # Instantaneous phase -> unwrap -> discrete-time derivative
+    phase = np.unwrap(np.angle(z_bb))
+    dphase = np.diff(phase, prepend=phase[0])           # rad/sample
+    inst_freq = (fs / (2*np.pi)) * dphase               # Hz (baseband)
 
-    return demodulated_signal
+    if freq_deviation is not None:
+        inst_freq /= freq_deviation       # ~= original data_signal
+
+    return inst_freq - np.mean(inst_freq)
