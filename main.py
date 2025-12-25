@@ -1,10 +1,7 @@
 
 import numpy as np
 from scipy.io import wavfile
-from helpers import (apply_preemphasis, apply_deemphasis,
-                     lowpass_filter, fm_modulate, fm_demodulate, bandpass_filter)
-
-from scipy import signal
+from helpers import apply_preemphasis, apply_deemphasis, lowpass_filter, fm_modulate, fm_demodulate, bandpass_filter
 import matplotlib.pyplot as plt
 
 
@@ -39,7 +36,7 @@ def stereo_mpx_encode(fs, L, R, audio_lpf_hz=15000, pilot_level=0.1):
     t = np.arange(len(L)) / fs
 
     # Create pilot tone at 19 kHz
-    pilot = pilot_level * np.sin(2*np.pi*19000*t)
+    pilot = pilot_level * np.cos(2*np.pi*19000*t)
 
     # Create DSB-SC modulated subcarrier at 38 kHz
     subcarrier = np.cos(2*np.pi*38000*t)
@@ -73,7 +70,7 @@ def stereo_mpx_decode(fs, mpx, audio_lpf_hz=15000):
     LpR = lowpass_filter(fs, mpx, audio_lpf_hz, order=5)
 
     # Demodulate L-R by multiplying with recovered subcarrier
-    LmR_raw = mpx * subcarrier_recovered * -2
+    LmR_raw = mpx * subcarrier_recovered * 2
     LmR = lowpass_filter(fs, LmR_raw, audio_lpf_hz, order=5)
 
     # Matrix decoding
