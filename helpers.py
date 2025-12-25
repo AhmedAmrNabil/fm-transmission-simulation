@@ -10,6 +10,7 @@ warnings.filterwarnings('ignore')
 
 def apply_preemphasis(fs, data_signal, tau=50e-6):
     # it is a high-pass filter
+    # Pre-emphasis: H(z) = 1 - alpha*z^(-1)
     alpha = np.exp(-1/(fs*tau))
 
     y = np.zeros_like(data_signal)
@@ -22,14 +23,16 @@ def apply_preemphasis(fs, data_signal, tau=50e-6):
 
 
 def apply_deemphasis(fs, data_signal, tau=50e-6):
-    # same as lowpass filter with RC time constant tau
+    # De-emphasis is the inverse of pre-emphasis
+    # De-emphasis: H(z) = 1 / (1 - alpha*z^(-1))
+    # This is a first-order IIR lowpass filter: y[n] = alpha*y[n-1] + x[n]
     alpha = np.exp(-1/(fs*tau))
 
     y = np.zeros_like(data_signal)
     y[0] = data_signal[0]
 
     for n in range(1, len(data_signal)):
-        y[n] = alpha*y[n-1] + (1-alpha)*data_signal[n]
+        y[n] = alpha*y[n-1] + data_signal[n]
 
     return y
 
@@ -144,24 +147,25 @@ def stereo_mpx_decode(fs, mpx, audio_lpf_hz=15000, pilot_filter_order=4, pilot_f
     mpx = np.asarray(mpx, np.float64)
 
     # pilot tone filter
-    pilot_filtered = bandpass_filter(fs, mpx, pilot_freq - 500, pilot_freq + 500, order=pilot_filter_order)
-    pilot_filtered /= (np.max(np.abs(pilot_filtered)) + 1e-12) # normalize to 1
+    pilot_filtered = bandpass_filter(fs, mpx, pilot_freq - 200, pilot_freq + 200, order=pilot_filter_order)
 
-    # double the filtered pilot to get subcarrier of 38 kHz
-    pilot_squared = pilot_filtered**2
-    subcarrier_recovered = bandpass_filter(fs, pilot_squared, 2*pilot_freq - 500, 2*pilot_freq + 500, order=pilot_filter_order)
-    subcarrier_recovered /= (np.max(np.abs(subcarrier_recovered)) + 1e-12)
+    # use Hilbert transform to get the instantaneous phase of the pilot
+    analytic_pilot = signal.hilbert(pilot_filtered)
+    pilot_phase = np.unwrap(np.angle(analytic_pilot))
+
+    # generate the 38 kHz subcarrier by doubling the pilot phase
+    subcarrier_recovered = np.cos(2 * pilot_phase)
 
     # L+R filter
     LpR = lowpass_filter(fs, mpx, audio_lpf_hz, order=5)
 
     # L-R demodulation
-    LmR_demod = mpx * subcarrier_recovered * 2 # multiply by 2 to restore amplitude
+    LmR_demod = mpx * subcarrier_recovered * 2  # multiply by 2 to restore amplitude
     LmR = lowpass_filter(fs, LmR_demod, audio_lpf_hz, order=4)
 
     # restore L and R
-    L = LpR + LmR
-    R = LpR - LmR
+    L = (LpR + LmR) / 2
+    R = (LpR - LmR) / 2
 
     # de emphasis to each of the channels separately and the L+R signal
     L_final = apply_deemphasis(fs, L)
@@ -182,9 +186,17 @@ def add_awgn(signal, snr_db):
     return signal + noise
 
 def run_fm_system(L, R, fs, freq_dev, input_snr_db=None, pilot_freq=19000, pilot_filter_order=4):
-    # transimitter
+    # transmitter
     mpx = stereo_mpx_encode(fs, L, R, pilot_level=0.10, pilot_freq=pilot_freq)
-    fm = fm_modulate(fs, mpx, freq_dev, carrier_freq=100e3)
+
+    # normalize MPX to ensure full deviation is used
+    mpx_peak = np.max(np.abs(mpx))
+    if mpx_peak > 0:
+        mpx_normalized = mpx / mpx_peak
+    else:
+        mpx_normalized = mpx
+
+    fm = fm_modulate(fs, mpx_normalized, freq_dev, carrier_freq=100e3)
 
     # add noise
     if input_snr_db is not None:
@@ -192,7 +204,9 @@ def run_fm_system(L, R, fs, freq_dev, input_snr_db=None, pilot_freq=19000, pilot
 
     # receiver
     mpx_demod = fm_demodulate(fs, fm)
-    L_rec, R_rec, LpR_rec = stereo_mpx_decode(fs, mpx_demod, pilot_filter_order=pilot_filter_order, pilot_freq=pilot_freq)
+    mpx_demod_scaled = (mpx_demod / freq_dev) * mpx_peak
+
+    L_rec, R_rec, LpR_rec = stereo_mpx_decode(fs, mpx_demod_scaled, pilot_filter_order=pilot_filter_order, pilot_freq=pilot_freq)
 
     return L_rec, R_rec, LpR_rec, fm, mpx, mpx_demod
 
@@ -225,57 +239,70 @@ def generate_test_tone(fs, duration, freq, amplitude=0.5):
 
 
 def calculate_snr(original, recovered):
-    # make sure they are the same length and normalize them
+    # make sure they are the same length
     min_len = min(len(original), len(recovered))
-    original = original[:min_len]
-    recovered = recovered[:min_len]
+    original = original[:min_len].copy()
+    recovered = recovered[:min_len].copy()
 
-    original = original / (np.max(np.abs(original)) + 1e-12)
-    recovered = recovered / (np.max(np.abs(recovered)) + 1e-12)
+    # remove 5% from start and end to avoid filter transients
+    trim = int(0.05 * len(original))
+    if trim > 0:
+        original = original[trim:-trim]
+        recovered = recovered[trim:-trim]
 
-    # remove 1% from start and end to avoid filter transients
-    trim = int(0.01 * len(original))
-    original = original[trim:-trim]
-    recovered = recovered[trim:-trim]
+    # remove DC
+    original = original - np.mean(original)
+    recovered = recovered - np.mean(recovered)
+
+    # recover amplitude scaling
+    scale = np.sum(original * recovered) / (np.sum(recovered ** 2) + 1e-12)
+    recovered_scaled = recovered * scale
 
     # calculate SNR
     signal_power = np.mean(original ** 2)
-    noise = original - recovered
+    noise = original - recovered_scaled
     noise_power = np.mean(noise ** 2)
 
-    # to avoid division by zero, this just means very high SNR
+    # to avoid division by zero
     if noise_power < 1e-12:
         return 100.0
+    if signal_power < 1e-12:
+        return 0.0
 
     return 10 * np.log10(signal_power / noise_power)
 
 
-def measure_bandwidth_99(fs, signal):
+def measure_bandwidth_99(fs, signal, carrier_freq=100e3):
     N = len(signal)
     freqs = np.fft.fftfreq(N, 1/fs)
     fft_sig = np.fft.fft(signal)
     power = np.abs(fft_sig) ** 2
 
-    # get positive frequencies only
+    # only consider positive frequencies
     freqs_pos = freqs[freqs >= 0]
     power_pos = power[freqs >= 0]
 
-    # sort the frequencies
-    sort_idx = np.argsort(freqs_pos)
-    freqs_sorted = freqs_pos[sort_idx]
+    # total power in positive frequencies
+    total_power_pos = np.sum(power_pos)
+
+    # frequency offset from carrier
+    freq_offset = np.abs(freqs_pos - carrier_freq)
+
+    # sort by frequency offset
+    sort_idx = np.argsort(freq_offset)
+    freq_offset_sorted = freq_offset[sort_idx]
     power_sorted = power_pos[sort_idx]
 
-    total_power = np.sum(power_sorted)
-    cumulative = np.cumsum(power_sorted)
+    # cumulative power
+    cumulative_power = np.cumsum(power_sorted)
 
-    # find frequency where cumulative power reaches 99%
-    threshold = 0.99 * total_power
-    idx_99 = np.searchsorted(cumulative, threshold)
+    # search for bandwidth containing 99% of power
+    for k in range(len(power_sorted)):
+        if cumulative_power[k] >= 0.99 * total_power_pos:
+            bw = 2 * freq_offset_sorted[k]
+            return bw
 
-    if idx_99 >= len(freqs_sorted):
-        idx_99 = len(freqs_sorted) - 1
-
-    return freqs_sorted[idx_99]
+    return fs
 
 def measure_thd(signal, fs, fundamental_freq=1000, num_harmonics=5):
     fft_sig = np.abs(np.fft.fft(signal))

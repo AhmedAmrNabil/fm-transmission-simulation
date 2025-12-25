@@ -42,7 +42,7 @@ def experiment_1():
     }
 
     for freq_dev in freq_deviations:
-        print(f"\nTesting Δf = {freq_dev/1000:.0f} kHz...")
+        print(f"\nTesting delta_f = {freq_dev/1000:.0f} kHz...")
 
         # Run system with noise
         L_rec, R_rec, LpR_rec, fm, mpx, mpx_demod = run_fm_system(L, R, fs, freq_dev, input_snr_db=25)
@@ -80,7 +80,7 @@ def experiment_1():
 
     # output SNR vs frequency deviation
     axes[1].plot(results['deviation'], results['output_snr'], 'bo-', linewidth=2, markersize=10)
-    axes[1].set_xlabel('Frequency Deviation Δf (kHz)')
+    axes[1].set_xlabel('Frequency Deviation (kHz)')
     axes[1].set_ylabel('Output SNR (dB)')
     axes[1].set_title('Output SNR vs Frequency Deviation (Input SNR = 25 dB)')
     axes[1].grid(True, alpha=0.3)
@@ -138,8 +138,8 @@ def experiment_2():
         results['thd'].append(thd)
 
         print(f"  Output SNR: {output_snr:.2f} dB")
-        print(f"  Channel Separation L→R: {sep_L_to_R:.2f} dB")
-        print(f"  Channel Separation R→L: {sep_R_to_L:.2f} dB")
+        print(f"  Channel Separation L->R: {sep_L_to_R:.2f} dB")
+        print(f"  Channel Separation R->L: {sep_R_to_L:.2f} dB")
         print(f"  THD: {thd:.2f}%")
 
     # plot results
@@ -150,13 +150,13 @@ def experiment_2():
     axes[0].plot(results['input_snr'], results['input_snr'], 'k--', label='Unity line', alpha=0.5)
     axes[0].set_xlabel('Input SNR (dB)')
     axes[0].set_ylabel('Output SNR (dB)')
-    axes[0].set_title('Input SNR vs Output SNR (Δf = 75 kHz)')
+    axes[0].set_title('Input SNR vs Output SNR (delta_f = 75 kHz)')
     axes[0].legend()
     axes[0].grid(True, alpha=0.3)
 
     # Channel Separation vs Input SNR
-    axes[1].plot(results['input_snr'], results['separation_L_to_R'], 'go-', linewidth=2, markersize=10, label='L→R Separation')
-    axes[1].plot(results['input_snr'], results['separation_R_to_L'], 'rs-', linewidth=2, markersize=10, label='R→L Separation')
+    axes[1].plot(results['input_snr'], results['separation_L_to_R'], 'go-', linewidth=2, markersize=10, label='L->R Separation')
+    axes[1].plot(results['input_snr'], results['separation_R_to_L'], 'rs-', linewidth=2, markersize=10, label='R->L Separation')
     axes[1].axhline(y=20, color='r', linestyle='--', alpha=0.5, label='20 dB threshold')
     axes[1].set_xlabel('Input SNR (dB)')
     axes[1].set_ylabel('Channel Separation (dB)')
