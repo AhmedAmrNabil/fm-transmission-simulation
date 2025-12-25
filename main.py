@@ -117,7 +117,7 @@ def plot_signal(time, data, title="Signal", xlabel="Time (s)", ylabel="Amplitude
     plt.tight_layout()
 
 
-def stereo_mpx_encode(fs, L, R, pilot_level=0.1):
+def stereo_mpx_encode(fs, L, R, pilot_level=0.1, pilot_freq=19000):
     L = np.asarray(L, np.float64)
     R = np.asarray(R, np.float64)
 
@@ -132,10 +132,10 @@ def stereo_mpx_encode(fs, L, R, pilot_level=0.1):
     t = np.arange(len(L)) / fs
 
     # pilot tone at 19 kHz
-    pilot = pilot_level * np.cos(2*np.pi*19000*t)
+    pilot = pilot_level * np.cos(2*np.pi*pilot_freq*t)
 
     # DSB-SC for L-R at 38 kHz
-    dsb = LmR * np.cos(2*np.pi*38000*t)
+    dsb = LmR * np.cos(2*np.pi*2*pilot_freq*t)
 
     return LpR + pilot + dsb
 
@@ -176,18 +176,14 @@ def stereo_mpx_decode(fs, mpx, audio_lpf_hz=15000):
     return L_final, R_final, LpR_final
 
 
-if __name__ == "__main__":
-
+def run_simulation(freq_dev=100e3, pilot_freq=19e3, fs=620e3, input_wav='test.wav', output_stereo_wav='stereo_recovered.wav', output_mono_wav='mono_recovered.wav'):
     # taking the max Δf required in the doc which is 100kHz
     # and composite maximum frequency fm = 53kHz
     # Bandwidth of FM using Carson's rule = 2 (Δf + fm) = 2 (100k + 53k) = 306kHz
     # so we can take fs = 2 * 306k = 612kHz which we might round it to 620kHz
+    # so that why I made the default fs = 620kHz
 
-    fs = 620e3
-    pilot_freq = 19e3
-    freq_dev = 100e3   # Δf
-
-    fs_input, data = wavfile.read('test.wav')
+    fs_input, data = wavfile.read(input_wav)
 
     # normalize data to be float in range [-1, 1]
     data = data.astype(np.float32) / (np.max(np.abs(data)) + 1e-12)
@@ -199,13 +195,8 @@ if __name__ == "__main__":
     L = lowpass_filter(fs_input, L, 15000, order=5)
     R = lowpass_filter(fs_input, R, 15000, order=5)
 
-    orig_bandpassed = np.column_stack((L, R))
-    wavfile.write('orig_filtered.wav', fs_input, (orig_bandpassed * 32767).astype(np.int16))
-
     plot_signal(np.arange(len(L)) / fs_input, L, title="Original Left Channel", xlabel="Time (s)", ylabel="Amplitude", fs=fs_input)
-    #plt.show()
     plot_signal(np.arange(len(R)) / fs_input, R, title="Original Right Channel", xlabel="Time (s)", ylabel="Amplitude", fs=fs_input)
-    #plt.show()
 
     # we need to resample the input signal to fs since the wav file probably is sampled at 44.1kHz or 48kHz
     num_samples = int(len(L) * fs / fs_input)
@@ -216,29 +207,23 @@ if __name__ == "__main__":
     t = t_new
 
     # at transmitter
-    mpx = stereo_mpx_encode(fs, L, R, pilot_level=0.10)
+    mpx = stereo_mpx_encode(fs, L, R, pilot_level=0.10, pilot_freq=pilot_freq)
     plot_signal(t, mpx, title="Stereo MPX Signal", xlabel="Time (s)", ylabel="Amplitude", fs=fs)
-    #plt.show()
 
     # carrier freq in real life is in MHz but here we use smaller freq for simulation to avoid high sampling rates
     fm = fm_modulate(fs, mpx, freq_dev, carrier_freq=100e3)
     plot_signal(t, fm, title="FM Modulated Signal", xlabel="Time (s)", ylabel="Amplitude", fs=fs)
-    #plt.show()
 
     # at receiver
     mpx_demod = fm_demodulate(fs, fm)
     plot_signal(t, mpx_demod, title="Demodulated MPX Signal", xlabel="Time (s)", ylabel="Amplitude", fs=fs)
-    #plt.show()
 
     L_rec, R_rec, LpR_rec = stereo_mpx_decode(fs, mpx_demod)
     t = t[:len(L_rec)]
 
     plot_signal(t, L_rec, title="Recovered Left Channel", xlabel="Time (s)", ylabel="Amplitude", fs=fs)
-    #plt.show()
     plot_signal(t, R_rec, title="Recovered Right Channel", xlabel="Time (s)", ylabel="Amplitude", fs=fs)
-    #plt.show()
     plot_signal(t, LpR_rec, title="Recovered Mono Channel (L+R)", xlabel="Time (s)", ylabel="Amplitude", fs=fs)
-    #plt.show()
 
     # remove 10ms from start and end to avoid transient effects from the filters making the normalization inaccurate
     trim_samples = int(0.01 * fs)
@@ -262,7 +247,10 @@ if __name__ == "__main__":
     min_len = min(len(L_out), len(R_out)) # in case lengths differ slightly
 
     stereo_signal = np.column_stack((L_out[:min_len], R_out[:min_len]))
-    wavfile.write('stereo_recovered.wav', fs_input, (stereo_signal * 32767).astype(np.int16))
+    wavfile.write(output_stereo_wav, fs_input, (stereo_signal * 32767).astype(np.int16))
 
     mono_signal = LpR_out[:min_len]
-    wavfile.write('mono_recovered.wav', fs_input, (mono_signal * 32767).astype(np.int16))
+    wavfile.write(output_mono_wav, fs_input, (mono_signal * 32767).astype(np.int16))
+
+if __name__ == "__main__":
+    run_simulation()
