@@ -13,11 +13,9 @@ def apply_preemphasis(fs, data_signal, tau=50e-6):
     # Pre-emphasis: H(z) = 1 - alpha*z^(-1)
     alpha = np.exp(-1/(fs*tau))
 
-    y = np.zeros_like(data_signal)
-    y[0] = data_signal[0]
-
-    for n in range(1, len(data_signal)):
-        y[n] = data_signal[n] - alpha*data_signal[n-1]
+    b = [1, -alpha]
+    a = [1]
+    y = signal.lfilter(b, a, data_signal)
 
     return y
 
@@ -28,11 +26,9 @@ def apply_deemphasis(fs, data_signal, tau=50e-6):
     # This is a first-order IIR lowpass filter: y[n] = alpha*y[n-1] + x[n]
     alpha = np.exp(-1/(fs*tau))
 
-    y = np.zeros_like(data_signal)
-    y[0] = data_signal[0]
-
-    for n in range(1, len(data_signal)):
-        y[n] = alpha*y[n-1] + data_signal[n]
+    b = [1]
+    a = [1, -alpha]
+    y = signal.lfilter(b, a, data_signal)
 
     return y
 
