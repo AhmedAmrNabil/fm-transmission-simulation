@@ -29,7 +29,7 @@ def experiment_1():
     # so we can take fs = 2 * 306k = 612kHz which we might round it to 620kHz
     # so that why I made the default fs = 620kHz
 
-    fs = 620000
+    fs = 1e6
     L, R, t, fs_input = load_sample_stereo('test.wav', target_fs=fs)
 
     freq_deviations = [50e3, 75e3, 100e3]
@@ -302,7 +302,7 @@ def experiment_5():
     print("\n\n")
     print("EXPERIMENT 5")
 
-    fs = 620000
+    fs = 1e6
     freq_dev = 75e3
 
     L, R, t, fs_input = load_sample_stereo('test.wav', target_fs=fs)
@@ -320,7 +320,7 @@ def experiment_5():
 
         # encode with offset pilot frequency
         mpx = stereo_mpx_encode(fs, L, R, pilot_level=0.10, pilot_freq=pilot_freq)
-        fm = fm_modulate(fs, mpx, freq_dev, carrier_freq=100e3)
+        fm = fm_modulate(fs, mpx, freq_dev, carrier_freq=300e3)
         mpx_demod = fm_demodulate(fs, fm)
 
         # decode expecting 19kHz pilot
@@ -363,7 +363,7 @@ def experiment_5():
     # spectrum of recovered audio for +500 Hz offset
     pilot_freq = 19500
     mpx = stereo_mpx_encode(fs, L, R, pilot_level=0.10, pilot_freq=pilot_freq)
-    fm = fm_modulate(fs, mpx, freq_dev, carrier_freq=100e3)
+    fm = fm_modulate(fs, mpx, freq_dev, carrier_freq=300e3)
     mpx_demod = fm_demodulate(fs, fm)
     L_rec_500, R_rec_500, LpR_rec_500 = stereo_mpx_decode(fs, mpx_demod, pilot_freq=19000)
 

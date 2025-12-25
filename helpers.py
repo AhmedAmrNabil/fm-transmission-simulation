@@ -192,7 +192,7 @@ def run_fm_system(L, R, fs, freq_dev, input_snr_db=None, pilot_freq=19000, pilot
     else:
         mpx_normalized = mpx
 
-    fm = fm_modulate(fs, mpx_normalized, freq_dev, carrier_freq=100e3)
+    fm = fm_modulate(fs, mpx_normalized, freq_dev, carrier_freq=300e3)
 
     # add noise
     if input_snr_db is not None:
@@ -268,7 +268,7 @@ def calculate_snr(original, recovered):
     return 10 * np.log10(signal_power / noise_power)
 
 
-def measure_bandwidth_99(fs, signal, carrier_freq=100e3):
+def measure_bandwidth_99(fs, signal, carrier_freq=300e3):
     N = len(signal)
     freqs = np.fft.fftfreq(N, 1/fs)
     fft_sig = np.fft.fft(signal)
