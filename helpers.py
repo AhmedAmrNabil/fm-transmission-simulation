@@ -31,8 +31,9 @@ def lowpass_filter(fs, data_signal, fc, order=5):
 
 
 def bandpass_filter(fs, data_signal, f1, f2, order=2):
-    b, a = signal.butter(order, [f1/(fs/2), f2/(fs/2)], btype='bandpass')
-    return signal.filtfilt(b, a, data_signal)
+    # Use second-order sections for numerical stability at high orders
+    sos = signal.butter(order, [f1/(fs/2), f2/(fs/2)], btype='bandpass', output='sos')
+    return signal.sosfiltfilt(sos, data_signal)
 
 
 def fm_modulate(fs, m, deviation_hz):
