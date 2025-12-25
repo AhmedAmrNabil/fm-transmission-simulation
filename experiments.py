@@ -30,7 +30,7 @@ def experiment_1():
     # so that why I made the default fs = 620kHz
 
     fs = 1e6
-    L, R, t, fs_input = load_sample_stereo('test.wav', target_fs=fs)
+    L, R, t, fs_input = load_sample_stereo('sample.wav', target_fs=fs)
 
     freq_deviations = [50e3, 75e3, 100e3]
 
@@ -98,7 +98,7 @@ def experiment_2():
     fs = 620000
     freq_dev = 75e3
 
-    L, R, t, fs_input = load_sample_stereo('test.wav', target_fs=fs)
+    L, R, t, fs_input = load_sample_stereo('sample.wav', target_fs=fs)
 
     input_snrs = [5, 10, 15, 20, 25]
 
@@ -305,7 +305,7 @@ def experiment_5():
     fs = 1e6
     freq_dev = 75e3
 
-    L, R, t, fs_input = load_sample_stereo('test.wav', target_fs=fs)
+    L, R, t, fs_input = load_sample_stereo('sample.wav', target_fs=fs)
 
     # test pilot frequency offsets from -500 Hz to +500 Hz in steps of 100 Hz
     pilot_offsets = np.arange(-500, 501, 100)
