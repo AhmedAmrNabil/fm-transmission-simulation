@@ -76,7 +76,7 @@ def fm_demodulate(fs, x):
 
     return y
 
-def plot_spectrum(fs, data, title="Spectrum"):
+def plot_spectrum(fs, data):
     N = len(data)
     freqs = np.fft.fftfreq(N, 1/fs)
     fft_data = np.fft.fft(data)
@@ -199,10 +199,13 @@ if __name__ == "__main__":
     L = lowpass_filter(fs_input, L, 15000, order=5)
     R = lowpass_filter(fs_input, R, 15000, order=5)
 
+    orig_bandpassed = np.column_stack((L, R))
+    wavfile.write('orig_filtered.wav', fs_input, (orig_bandpassed * 32767).astype(np.int16))
+
     plot_signal(np.arange(len(L)) / fs_input, L, title="Original Left Channel", xlabel="Time (s)", ylabel="Amplitude", fs=fs_input)
-    plt.show()
+    #plt.show()
     plot_signal(np.arange(len(R)) / fs_input, R, title="Original Right Channel", xlabel="Time (s)", ylabel="Amplitude", fs=fs_input)
-    plt.show()
+    #plt.show()
 
     # we need to resample the input signal to fs since the wav file probably is sampled at 44.1kHz or 48kHz
     num_samples = int(len(L) * fs / fs_input)
@@ -215,27 +218,34 @@ if __name__ == "__main__":
     # at transmitter
     mpx = stereo_mpx_encode(fs, L, R, pilot_level=0.10)
     plot_signal(t, mpx, title="Stereo MPX Signal", xlabel="Time (s)", ylabel="Amplitude", fs=fs)
-    plt.show()
+    #plt.show()
 
     # carrier freq in real life is in MHz but here we use smaller freq for simulation to avoid high sampling rates
     fm = fm_modulate(fs, mpx, freq_dev, carrier_freq=100e3)
     plot_signal(t, fm, title="FM Modulated Signal", xlabel="Time (s)", ylabel="Amplitude", fs=fs)
-    plt.show()
+    #plt.show()
 
     # at receiver
     mpx_demod = fm_demodulate(fs, fm)
     plot_signal(t, mpx_demod, title="Demodulated MPX Signal", xlabel="Time (s)", ylabel="Amplitude", fs=fs)
-    plt.show()
+    #plt.show()
 
     L_rec, R_rec, LpR_rec = stereo_mpx_decode(fs, mpx_demod)
     t = t[:len(L_rec)]
 
     plot_signal(t, L_rec, title="Recovered Left Channel", xlabel="Time (s)", ylabel="Amplitude", fs=fs)
-    plt.show()
+    #plt.show()
     plot_signal(t, R_rec, title="Recovered Right Channel", xlabel="Time (s)", ylabel="Amplitude", fs=fs)
-    plt.show()
+    #plt.show()
     plot_signal(t, LpR_rec, title="Recovered Mono Channel (L+R)", xlabel="Time (s)", ylabel="Amplitude", fs=fs)
-    plt.show()
+    #plt.show()
+
+    # remove 10ms from start and end to avoid transient effects from the filters making the normalization inaccurate
+    trim_samples = int(0.01 * fs)
+    L_rec = L_rec[trim_samples:-trim_samples]
+    R_rec = R_rec[trim_samples:-trim_samples]
+    LpR_rec = LpR_rec[trim_samples:-trim_samples]
+    t = t[trim_samples:-trim_samples]
 
     # normalize recovered signals
     L_rec /= (np.max(np.abs(L_rec)) + 1e-12)
