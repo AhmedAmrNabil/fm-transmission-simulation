@@ -2,54 +2,48 @@ import numpy as np
 import matplotlib.pyplot as plt
 from scipy import signal
 from scipy.io import wavfile
-from librosa.effects import preemphasis, deemphasis
 import warnings
 warnings.filterwarnings('ignore')
 
-CARRIER_FREQ = 100e3  # FM carrier frequency (100khz for simulation)
+CARRIER_FREQ = 100e3  # FM carrier frequency (100kHz for simulation)
+TAU = 50e-6  # FM pre-emphasis time constant (50 microseconds)
 
 
-def apply_preemphasis(data_signal):
-    return preemphasis(data_signal)
+def apply_preemphasis(fs, data_signal, tau=TAU):
+    alpha = np.exp(-1/(fs*tau))
+    y = np.zeros_like(data_signal)
+    for n in range(1, len(data_signal)):
+        y[n] = data_signal[n] - alpha*data_signal[n-1]
+    return y
 
 
-def apply_deemphasis(data_signal):
-    return deemphasis(data_signal)
+def apply_deemphasis(fs, data_signal, tau=TAU):
+    alpha = np.exp(-1/(fs*tau))
+    y = np.zeros_like(data_signal)
+    for n in range(1, len(data_signal)):
+        y[n] = alpha*y[n-1] + (1-alpha)*data_signal[n]
+    return y
 
 
-def lowpass_filter(fs, data_signal, fc, order=8):
-    sos = signal.butter(order, fc, btype="lowpass", fs=fs, output="sos")
-    return signal.sosfiltfilt(sos, data_signal)
+def lowpass_filter(fs, data_signal, fc, order=5):
+    b, a = signal.butter(order, fc/(fs/2), btype='lowpass')
+    return signal.filtfilt(b, a, data_signal)
 
 
-def bandpass_filter(fs, data_signal, f1, f2, order=6):
-    sos = signal.butter(order, [f1, f2], btype="bandpass", fs=fs, output="sos")
-    return signal.sosfiltfilt(sos, data_signal)
-
-
-def dsb_sc_modulate(fs, data_signal, carrier_freq=38000):
-    t = np.arange(len(data_signal)) / fs
-    carrier = np.cos(2 * np.pi * carrier_freq * t)
-    return data_signal * carrier
+def bandpass_filter(fs, data_signal, f1, f2, order=2):
+    b, a = signal.butter(order, [f1/(fs/2), f2/(fs/2)], btype='bandpass')
+    return signal.filtfilt(b, a, data_signal)
 
 
 def fm_modulate(fs, m, deviation_hz):
-    m = np.asarray(m, np.float64)
-    phase = 2 * np.pi * deviation_hz * np.cumsum(m) / fs
-    n = np.arange(len(m))
-    return np.cos(2 * np.pi * CARRIER_FREQ * n / fs + phase)
+    kf = 2 * np.pi * deviation_hz
+    t = np.arange(len(m)) / fs
+    phase = np.cumsum(m) / fs
+    return np.cos(2 * np.pi * CARRIER_FREQ * t + kf * phase)
 
 
-def fm_demodulate(fs, x, deviation_hz):
-    x = np.asarray(x, np.float64)
-    z = signal.hilbert(x)
-    n = np.arange(len(z))
-    z *= np.exp(-1j * 2 * np.pi * CARRIER_FREQ * n / fs)
-
-    prod = z[1:] * np.conj(z[:-1])
-    dphi = np.angle(prod)
-    inst_freq = np.concatenate([[0.0], (fs/(2*np.pi))*dphi])
-
-    m_hat = inst_freq / deviation_hz
-    m_hat -= np.mean(m_hat)
-    return m_hat
+def fm_demodulate(fs, x):
+    analytic = signal.hilbert(x)
+    phase = np.unwrap(np.angle(analytic))
+    demod = np.diff(phase)
+    return demod

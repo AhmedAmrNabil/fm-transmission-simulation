@@ -4,7 +4,10 @@
   inputs.nixpkgs.url = "github:nixos/nixpkgs/nixos-25.11";
 
   outputs =
-    { self, nixpkgs }:
+    {
+      self,
+      nixpkgs,
+    }:
     let
       system = "x86_64-linux";
       pkgs = import nixpkgs { inherit system; };
@@ -21,7 +24,6 @@
           python312Packages.ipykernel
           python312Packages.jupyter
           python312Packages.notebook
-          python312Packages.librosa
         ];
 
         shellHook = ''
