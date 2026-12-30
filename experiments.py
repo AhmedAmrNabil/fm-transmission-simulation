@@ -95,7 +95,7 @@ def experiment_2():
     print("\n\n")
     print("EXPERIMENT 2")
 
-    fs = 620000
+    fs = 1e6
     freq_dev = 75e3
 
     L, R, t, fs_input = load_sample_stereo('sample.wav', target_fs=fs)
@@ -174,7 +174,7 @@ def experiment_3():
     print("\n\n")
     print("EXPERIMENT 3")
 
-    fs = 620000
+    fs = 1e6
     freq_dev = 75e3
 
     # 1kHz tone in L only
@@ -235,7 +235,7 @@ def experiment_4():
     print("\n\n")
     print("EXPERIMENT 4")
 
-    fs = 620000
+    fs = 1e6
     freq_dev = 75e3
 
     # 1kHz tone in L only
@@ -305,7 +305,9 @@ def experiment_5():
     fs = 1e6
     freq_dev = 75e3
 
-    L, R, t, fs_input = load_sample_stereo('sample.wav', target_fs=fs)
+    # 1kHz tone in L only, so anything in R is leakage
+    L, t = generate_test_tone(fs, duration=5, freq=1000, amplitude=0.5)
+    R = np.zeros_like(L)
 
     # test pilot frequency offsets from -500 Hz to +500 Hz in steps of 100 Hz
     pilot_offsets = np.arange(-500, 501, 100)
